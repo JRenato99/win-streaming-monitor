@@ -1,0 +1,9 @@
+.env
+__pycache__/
+venv/
+playwright_data/
+*.log
+*.db
+*.png
+status.json
+.agents/
