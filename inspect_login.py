@@ -3,7 +3,7 @@ from playwright.async_api import async_playwright
 
 async def inspect():
     async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True, args=['--headless=new'])
+        browser = await p.webkit.launch(headless=True)
         page = await browser.new_page()
         await page.goto("https://go.wintv.pe/")
         await page.wait_for_timeout(10000) # wait long enough

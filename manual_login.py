@@ -7,16 +7,18 @@ async def main():
     print("  ABRIENDO NAVEGADOR PARA INICIO DE SESIÓN MANUAL")
     print("=====================================================")
     
-    user_data_dir = os.path.join(os.getcwd(), "playwright_data")
-    
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    user_data_dir = os.path.join(BASE_DIR, "playwright_data")
     async with async_playwright() as p:
-        context = await p.chromium.launch_persistent_context(
+        context = await p.webkit.launch_persistent_context(
             user_data_dir,
             headless=False,  # MODO VISIBLE
             viewport={'width': 1280, 'height': 720},
             ignore_https_errors=True,
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
         )
+        # Ocultar la variable webdriver para evitar detección anti-bot
+        await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         
         page = context.pages[0] if context.pages else await context.new_page()
         await page.goto("https://go.wintv.pe/")

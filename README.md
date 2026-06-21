@@ -1,31 +1,67 @@
-# WIN TV Streaming Monitor
+# WIN TV Streaming Monitor (QoE 24/7)
 
-## Objetivo
-El **WIN TV Streaming Monitor** es un agente de monitoreo sintético automatizado 24/7 diseñado para la plataforma WIN TV (https://go.wintv.pe/). Su objetivo principal es evaluar la Calidad de Experiencia (QoE) de los canales de TV en vivo de manera continua. Para ello, navega por los canales y recolecta métricas críticas en tiempo real como el tiempo de Zapping/Buffer, niveles de volumen (Loudness en LUFS), y detección de pantallas negras, alertando sobre anomalías o caídas de señal.
+Un sistema de monitoreo sintético automatizado 24/7 construido en Python para medir la Calidad de Experiencia (QoE) y Calidad de Servicio (QoS) de la plataforma OTT de WIN TV.
 
-## Funcionalidad
-El agente opera de manera autónoma con las siguientes características clave:
-1. **Zapping Automatizado:** Utiliza Playwright para iniciar sesión y hacer un bucle infinito (zapping) a través de una lista de canales definidos en `canales.csv`. Optimiza la navegación aprovechando los *hashes* de Single Page Application (SPA).
-2. **Medición de Zapping/Buffer:** Inyecta código JavaScript para detectar cuándo el elemento `<video>` inicia la reproducción y mide el tiempo exacto en milisegundos.
-3. **Análisis de Pantalla Negra:** Toma capturas de pantalla del video y utiliza OpenCV para medir el porcentaje de píxeles oscuros (luminancia < 13). Si supera el umbral, se marca como error de pantalla negra.
-4. **Análisis de Volumen (Loudness):** Intercepta el tráfico de red para descargar segmentos de audio (`.ts`, `.m4s`, `.aac`), los procesa con FFmpeg y analiza el volumen en LUFS utilizando `pyloudnorm`.
-5. **Dashboard Web y GUI:** 
-   - Proporciona un dashboard en vivo (Flask en `server.py`) accesible vía web para monitorear el estado actual, logs recientes y un resumen histórico por canal.
-   - Incluye una interfaz gráfica de escritorio (Tkinter en `gui.py`) para configurar credenciales, umbrales y alertas de Telegram.
-6. **Alertas:** Registra eventos silenciosamente en `monitor.log` y envía alertas por Telegram únicamente cuando las métricas superan los umbrales configurados.
+## 🚀 Características Principales
 
-## Desarrollo
-El proyecto está desarrollado en **Python 3** bajo un enfoque modular y enfocado en la eficiencia de recursos y la resiliencia:
-- **Tecnologías Core:** Playwright (navegación Headless), Flask (Dashboard), SQLite3 (Base de datos histórica `metrics.db`).
-- **Procesamiento Multimedia:** `opencv-python` y `numpy` para procesamiento de imágenes. `ffmpeg-python`, `soundfile` y `pyloudnorm` para extracción y análisis de audio.
-- **Resiliencia 24/7:** El ciclo principal en `monitor.py` cuenta con bloques `try/except` globales. Si el navegador Chromium se cierra o crashea inesperadamente, el agente espera 10 segundos y reinicia el proceso automáticamente.
-- **Optimización Headless:** Para ahorrar memoria RAM en el servidor/laptop (Ubuntu 24.04), Playwright se ejecuta forzosamente con el flag `--headless=new` y contexto persistente para no perder la sesión.
-- **Modularidad:** Cada métrica se calcula en funciones independientes dentro de `metrics.py`, garantizando un código limpio y fácil de mantener.
+- **Zapping Automatizado:** Utiliza Playwright para navegar automáticamente a través de la lista de canales como si fuera un usuario real.
+- **Evasión Anti-Bot (Stealth):** Implementa técnicas avanzadas para eludir los bloqueos de Cloudflare Turnstile, utilizando sesiones persistentes y ocultación de variables de automatización (webdriver).
+- **Análisis de Video (OpenCV):** Toma capturas de pantalla de la reproducción para detectar porcentajes de "pantalla negra" y evitar emisiones corruptas.
+- **Análisis de Audio (FFmpeg):** Intercepta segmentos de tráfico de red para analizar los niveles de volumen en LUFS.
+- **Métricas de Latencia:** Mide los tiempos de "Buffer" exactos desde que se hace clic en un canal hasta que la reproducción empieza.
+- **Dashboard en Vivo:** Interfaz web construida con Flask y Bootstrap 5 para visualizar las métricas en tiempo real.
+- **Alertas por Telegram:** Integración con la API de Telegram para notificar sobre caídas, altos tiempos de carga o pantallas negras.
 
-## Instalación y Ejecución
-1. Instalar dependencias: `pip install -r requirements.txt`
-2. Instalar navegadores de Playwright: `playwright install chromium`
-3. Instalar FFmpeg en el sistema operativo: `sudo apt install ffmpeg` (en Ubuntu/Debian)
-4. Configurar variables de entorno en el archivo `.env` o a través de `python gui.py`.
-5. Ejecutar el monitor: `python monitor.py`
-6. (Opcional) Ejecutar el dashboard web: `python server.py` (accesible en `http://localhost:5000`)
+## 🏗️ Arquitectura del Proyecto
+
+El sistema está dividido en varios módulos para asegurar escalabilidad y separación de responsabilidades:
+
+- `monitor.py`: El script principal de automatización (Playwright). Itera sobre los canales, lanza los eventos y recolecta los datos.
+- `server.py`: Servidor web Flask que expone la interfaz de usuario en el puerto `5002` y proporciona APIs en tiempo real.
+- `metrics.py`: Módulo matemático/analítico que usa OpenCV y FFmpeg para procesar la imagen y el sonido de los canales.
+- `database.py`: Gestiona la base de datos local SQLite (`metrics.db`), guardando todo el historial con la zona horaria local.
+- `manual_login.py`: Script auxiliar que permite iniciar sesión a mano para validar cookies y esquivar las barreras anti-bot.
+- `config.py`: Gestor centralizado de variables de entorno y configuración.
+
+## ⚙️ Requisitos y Dependencias
+
+- **Python 3.8+**
+- **Playwright** (Navegadores instalados: `playwright install`)
+- **FFmpeg** (Instalado a nivel sistema de macOS/Linux)
+- Dependencias de Python (`requirements.txt`):
+  - `playwright`
+  - `opencv-python`
+  - `numpy`
+  - `Flask`
+  - `python-dotenv`
+
+## 🛠️ Instalación y Uso
+
+1. **Configurar el entorno:**
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   playwright install
+   ```
+
+2. **Inicio de Sesión (Una sola vez):**
+   Para evitar bloqueos por parte de Cloudflare o por "dispositivo desconocido", ejecuta primero el inicio de sesión manual y loguéate con tus credenciales:
+   ```bash
+   python manual_login.py
+   ```
+   *Cierra el navegador una vez cargada la lista de canales.*
+
+3. **Iniciar el Monitor (Segundo Plano):**
+   ```bash
+   python monitor.py
+   ```
+
+4. **Levantar el Dashboard:**
+   ```bash
+   python server.py
+   ```
+   Accede a `http://localhost:5002` en tu navegador.
+
+## 📝 Autor y Licencia
+Desarrollado para la monitorización de infraestructura de video de WIN.

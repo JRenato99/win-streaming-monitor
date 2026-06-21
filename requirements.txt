@@ -1,8 +1,8 @@
-playwright==1.42.0
-opencv-python-headless==4.9.0.80
-pyloudnorm==0.1.1
-python-dotenv==1.0.1
-requests==2.31.0
-numpy==1.26.4
-soundfile==0.12.1
-ffmpeg-python==0.2.0
+playwright>=1.42.0
+opencv-python-headless>=4.9.0.80
+pyloudnorm>=0.1.1
+python-dotenv>=1.0.1
+requests>=2.31.0
+numpy>=1.26.4
+soundfile>=0.12.1
+ffmpeg-python>=0.2.0

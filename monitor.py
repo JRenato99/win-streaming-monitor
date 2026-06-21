@@ -15,7 +15,8 @@ from config import (
 from database import insert_metric
 from metrics import analyze_black_screen, analyze_loudness, send_telegram_alert
 
-STATUS_FILE = 'status.json'
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATUS_FILE = os.path.join(BASE_DIR, 'status.json')
 
 def update_status(channel_name, metrics=None, last_event=None):
     status = {
@@ -69,24 +70,36 @@ async def perform_login(page):
             await page.wait_for_timeout(5000)
             return True
             
-        # Check if we need to enter credentials by looking for the "Conectar" button or username field
-        username_input = page.locator('input[name="username"]').first
-        if await username_input.is_visible():
+        # Use locator with auto-wait instead of immediate check
+        try:
+            logger.info("Waiting for credentials inputs...")
+            username_input = page.locator('input[name="username"]').first
+            await username_input.wait_for(state="visible", timeout=15000)
+            
             logger.info("Entering credentials...")
-            await username_input.fill(WIN_EMAIL)
+            await username_input.press_sequentially(WIN_EMAIL, delay=100)
+            await page.wait_for_timeout(1000)
             
             password_input = page.locator('input[name="password"]').first
-            await password_input.fill(WIN_PASSWORD)
+            await password_input.press_sequentially(WIN_PASSWORD, delay=100)
+            
+            logger.info("Esperando 15 segundos por el CAPTCHA (Cloudflare Turnstile)...")
+            await page.wait_for_timeout(15000)
                 
             # Click submit button
             btn = page.get_by_text("Conectar", exact=True).first
-            if not await btn.is_visible():
+            try:
+                await btn.wait_for(state="visible", timeout=3000)
+            except:
                 btn = page.locator('button[type="submit"]').first
             
             await btn.click()
             logger.info("Clicked login button. Waiting for response...")
             await page.wait_for_timeout(8000)
-                
+        except Exception as e:
+            logger.error(f"Could not find or fill login fields: {e}")
+            
+
             # Profile Selection after login
             logger.info(f"Looking for profile: {WIN_PROFILE}")
             profile_elem = page.get_by_text(WIN_PROFILE, exact=False).first
@@ -136,7 +149,8 @@ async def monitor_channel(page, channel):
         # Only capture if we haven't already and the response is successful
         if media_segment_body is None and response.status == 200:
             req_url = response.url
-            if req_url.endswith('.ts') or req_url.endswith('.m4s') or req_url.endswith('.aac') or '/segment' in req_url:
+            ctype = response.headers.get("content-type", "")
+            if "video" in ctype or "audio" in ctype or req_url.endswith('.ts') or req_url.endswith('.m4s') or '/segment' in req_url:
                 try:
                     media_segment_url = req_url
                     media_segment_body = await response.body()
@@ -326,21 +340,17 @@ async def main_loop():
             logger.info("Starting Playwright session with Persistent Context...")
             async with async_playwright() as p:
                 # Use a persistent context to keep login session
-                user_data_dir = os.path.join(os.getcwd(), "playwright_data")
-                context = await p.chromium.launch_persistent_context(
+                BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+                user_data_dir = os.path.join(BASE_DIR, "playwright_data")
+                context = await p.webkit.launch_persistent_context(
                     user_data_dir,
-                    headless=True,
-                    viewport={'width': 1280, 'height': 720},
+                    headless=False,
+                    viewport={'width': 1920, 'height': 1080},
                     ignore_https_errors=True,
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-                    args=[
-                        '--headless=new', 
-                        '--no-sandbox', 
-                        '--disable-dev-shm-usage', 
-                        '--mute-audio',
-                        '--disable-blink-features=AutomationControlled'
-                    ]
+                    user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
                 )
+                
+                await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
                 
                 page = context.pages[0] if context.pages else await context.new_page()
                 

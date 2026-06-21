@@ -6,7 +6,7 @@ async def test_launch():
     print("Starting Playwright launch test...")
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True, args=['--headless=new', '--no-sandbox'])
+            browser = await p.webkit.launch(headless=True)
             page = await browser.new_page()
             
             print("Navigating to https://go.wintv.pe/ ...")

@@ -11,9 +11,10 @@ log.setLevel(logging.ERROR)
 
 app = Flask(__name__)
 
-ENV_FILE = '.env'
-STATUS_FILE = 'status.json'
-LOG_FILE = 'monitor.log'
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ENV_FILE = os.path.join(BASE_DIR, '.env')
+STATUS_FILE = os.path.join(BASE_DIR, 'status.json')
+LOG_FILE = os.path.join(BASE_DIR, 'monitor.log')
 
 def load_env():
     env_vars = {}
@@ -229,6 +230,11 @@ HTML_TEMPLATE = """
                     const tbody = document.getElementById('channels-tbody');
                     tbody.innerHTML = '';
                     
+                    if (data.error) {
+                        tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center">Error al cargar datos: ${data.error}</td></tr>`;
+                        return;
+                    }
+                    
                     data.forEach(ch => {
                         const isError = ch.is_error;
                         const rowClass = isError ? 'table-danger' : '';
@@ -340,5 +346,5 @@ def get_channels_summary():
         return jsonify({"error": str(e)})
 
 if __name__ == '__main__':
-    print("Dashboard iniciado en http://localhost:5000")
-    app.run(host='0.0.0.0', port=5000)
+    print("Dashboard iniciado en http://localhost:5002")
+    app.run(host='0.0.0.0', port=5002)

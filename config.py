@@ -2,8 +2,10 @@ import os
 import logging
 from dotenv import load_dotenv
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # Load environment variables
-load_dotenv()
+load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 # --- Logging Configuration ---
 # Create a specific logger for the application
@@ -11,7 +13,7 @@ logger = logging.getLogger('WinStreamingMonitor')
 logger.setLevel(logging.INFO)
 
 # File handler for monitor.log
-fh = logging.FileHandler('monitor.log')
+fh = logging.FileHandler(os.path.join(BASE_DIR, 'monitor.log'))
 fh.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S'))
 logger.addHandler(fh)
 
@@ -35,5 +37,5 @@ MIN_LOUDNESS_LUFS = float(os.getenv('MIN_LOUDNESS_LUFS', -30.0))
 BLACK_SCREEN_PERCENTAGE = float(os.getenv('BLACK_SCREEN_PERCENTAGE', 5.0))
 
 # --- File Paths ---
-CHANNELS_CSV = 'canales.csv'
-DB_PATH = 'metrics.db'
+CHANNELS_CSV = os.path.join(BASE_DIR, 'canales.csv')
+DB_PATH = os.path.join(BASE_DIR, 'metrics.db')

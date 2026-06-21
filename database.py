@@ -32,9 +32,9 @@ def insert_metric(data):
         
         cursor.execute('''
             INSERT INTO metrics (
-                channel, buffer_ms, black_screen_percentage, 
+                timestamp, channel, buffer_ms, black_screen_percentage, 
                 loudness_lufs, resolution_width, resolution_height
-            ) VALUES (?, ?, ?, ?, ?, ?)
+            ) VALUES (datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?)
         ''', (
             data.get('channel'),
             data.get('buffer_ms'),
