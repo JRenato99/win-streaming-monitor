@@ -6,7 +6,7 @@ import requests
 import os
 import tempfile
 import ffmpeg
-from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, logger
+from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, FFMPEG_BIN, logger
 
 def analyze_black_screen(image_paths):
     """
@@ -50,7 +50,9 @@ def extract_audio_to_wav(input_file, output_wav):
             .input(input_file)
             .output(output_wav, ac=2, ar='48000', format='wav', loglevel='quiet')
             .overwrite_output()
-            .run(capture_stdout=True, capture_stderr=True)
+            # cmd=FFMPEG_BIN lets this work on Windows even without ffmpeg on PATH
+            # (falls back to the bundled imageio-ffmpeg binary, see config.py).
+            .run(cmd=FFMPEG_BIN, capture_stdout=True, capture_stderr=True)
         )
         return True
     except ffmpeg.Error as e:

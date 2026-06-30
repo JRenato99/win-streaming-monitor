@@ -9,14 +9,39 @@ from playwright.async_api import async_playwright, TimeoutError as PlaywrightTim
 
 # Import local modules
 from config import (
-    WIN_EMAIL, WIN_PASSWORD, WIN_PROFILE, CHANNELS_CSV, 
+    PROJECT_ROOT, WIN_EMAIL, WIN_PASSWORD, WIN_PROFILE, CHANNELS_CSV,
     MAX_BUFFER_MS, MIN_LOUDNESS_LUFS, BLACK_SCREEN_PERCENTAGE, logger
 )
 from database import insert_metric
 from metrics import analyze_black_screen, analyze_loudness, send_telegram_alert
+from browser import launch_persistent
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Runtime files live at the project root, not next to the source in src/.
+BASE_DIR = PROJECT_ROOT
 STATUS_FILE = os.path.join(BASE_DIR, 'status.json')
+
+# When set (by the dashboard), attach to an already-running, user-logged-in Edge
+# via CDP instead of launching our own browser. This is what dodges WIN's anti-bot.
+CDP_ENDPOINT = os.getenv('CDP_ENDPOINT')
+
+# Lock file so the dashboard can detect/stop the monitor even across restarts.
+PID_FILE = os.path.join(BASE_DIR, 'monitor.pid')
+
+
+def _write_pid_file():
+    try:
+        with open(PID_FILE, 'w') as f:
+            f.write(str(os.getpid()))
+    except Exception:
+        pass
+
+
+def _remove_pid_file():
+    try:
+        if os.path.exists(PID_FILE):
+            os.remove(PID_FILE)
+    except Exception:
+        pass
 
 def update_status(channel_name, metrics=None, last_event=None):
     status = {
@@ -120,7 +145,7 @@ async def perform_login(page):
         logger.error(f"Error during login: {e}")
         # Save error screenshot
         try:
-            await page.screenshot(path="debug_login_error.png")
+            await page.screenshot(path=os.path.join(BASE_DIR, "debug_login_error.png"))
         except:
             pass
         return False
@@ -163,6 +188,13 @@ async def monitor_channel(page, channel):
         # Check if we are at the login page (session lost)
         username_input = page.locator('input[name="username"]').first
         if await username_input.is_visible():
+            if CDP_ENDPOINT:
+                # Attached to the user's real Edge: don't automate the login
+                # (that's what triggers the anti-bot). Ask the user to log in.
+                logger.warning(f"[{name}] Sesión no iniciada. Inicia sesión en la ventana de Edge.")
+                update_status(name, last_event="Inicia sesión en la ventana de Edge")
+                await page.wait_for_timeout(5000)
+                return
             logger.warning(f"[{name}] Detected login page instead of channel. Attempting re-login...")
             await perform_login(page)
             
@@ -290,7 +322,7 @@ async def monitor_channel(page, channel):
         
     # Save a debug screenshot of the last state
     try:
-        await page.screenshot(path="debug_last_page.png")
+        await page.screenshot(path=os.path.join(BASE_DIR, "debug_last_page.png"))
     except:
         pass
         
@@ -337,44 +369,68 @@ async def main_loop():
 
     while True:
         try:
-            logger.info("Starting Playwright session with Persistent Context...")
             async with async_playwright() as p:
-                # Use a persistent context to keep login session
-                BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-                user_data_dir = os.path.join(BASE_DIR, "playwright_data")
-                context = await p.webkit.launch_persistent_context(
-                    user_data_dir,
-                    headless=False,
-                    viewport={'width': 1920, 'height': 1080},
-                    ignore_https_errors=True,
-                    user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
-                )
-                
-                await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-                
-                page = context.pages[0] if context.pages else await context.new_page()
-                
-                update_status("Login", last_event="Verificando sesión...")
-                logged_in = await perform_login(page)
-                if not logged_in:
-                    logger.error("Failed to login/verify session. Retrying in 30 seconds...")
+                if CDP_ENDPOINT:
+                    # --- Attach to the user's real, logged-in Edge (anti-bot safe) ---
+                    logger.info(f"Conectando al navegador existente vía CDP ({CDP_ENDPOINT})...")
+                    update_status("Conectando", last_event="Enganchando navegador (CDP)...")
+                    browser = await p.chromium.connect_over_cdp(CDP_ENDPOINT)
+                    try:
+                        context = browser.contexts[0] if browser.contexts else await browser.new_context()
+                        page = context.pages[0] if context.pages else await context.new_page()
+
+                        for channel in channels:
+                            update_status(channel['name'], last_event="Navegando al canal...")
+                            await monitor_channel(page, channel)
+                    finally:
+                        # Closes only the CDP connection; the user's Edge stays open.
+                        await browser.close()
+                else:
+                    # --- Standalone mode: launch our own persistent browser ---
+                    logger.info("Starting Playwright session with Persistent Context...")
+                    context = await launch_persistent(
+                        p, headless=False, viewport={'width': 1920, 'height': 1080}
+                    )
+                    page = context.pages[0] if context.pages else await context.new_page()
+
+                    update_status("Login", last_event="Verificando sesión...")
+                    logged_in = await perform_login(page)
+                    if not logged_in:
+                        logger.error("Failed to login/verify session. Retrying in 30 seconds...")
+                        await context.close()
+                        await asyncio.sleep(30)
+                        continue
+
+                    # Infinite Zapping Loop
+                    for channel in channels:
+                        update_status(channel['name'], last_event="Navegando al canal...")
+                        await monitor_channel(page, channel)
+
                     await context.close()
-                    await asyncio.sleep(30)
-                    continue
-                    
-                # Infinite Zapping Loop
-                for channel in channels:
-                    update_status(channel['name'], last_event="Navegando al canal...")
-                    await monitor_channel(page, channel)
-                    
-                await context.close()
-                
+
         except Exception as e:
-            logger.error(f"Global Chromium crash/error: {e}")
+            logger.error(f"Global browser crash/error: {e}")
             logger.info("Restarting browser session in 10 seconds...")
             await asyncio.sleep(10)
 
 if __name__ == "__main__":
+    # On Windows, Playwright needs the Proactor event loop to spawn the browser
+    # subprocess. It is the default since Python 3.8, but we set it explicitly so
+    # the monitor is robust regardless of how it is launched. The policy API is
+    # deprecated in 3.14+, so we silence that warning (the call still works).
+    if sys.platform.startswith("win"):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            try:
+                asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+            except Exception:
+                pass
+
+    import atexit
+    _write_pid_file()
+    atexit.register(_remove_pid_file)
+
     logger.info("Starting WIN TV Synthetic Monitor 24/7...")
     try:
         asyncio.run(main_loop())
@@ -382,3 +438,5 @@ if __name__ == "__main__":
         logger.info("Monitor manually stopped.")
     except Exception as e:
         logger.critical(f"Fatal error in main loop: {e}")
+    finally:
+        _remove_pid_file()

@@ -1,25 +1,20 @@
 import asyncio
 import os
+import sys
 from playwright.async_api import async_playwright
+from browser import launch_persistent
 
 async def main():
     print("=====================================================")
     print("  ABRIENDO NAVEGADOR PARA INICIO DE SESIÓN MANUAL")
     print("=====================================================")
-    
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    user_data_dir = os.path.join(BASE_DIR, "playwright_data")
+
     async with async_playwright() as p:
-        context = await p.webkit.launch_persistent_context(
-            user_data_dir,
-            headless=False,  # MODO VISIBLE
-            viewport={'width': 1280, 'height': 720},
-            ignore_https_errors=True,
-            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        # Visible window; engine chosen in config/browser.py (Edge/Chrome on Windows).
+        context = await launch_persistent(
+            p, headless=False, viewport={'width': 1280, 'height': 720}
         )
-        # Ocultar la variable webdriver para evitar detección anti-bot
-        await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-        
+
         page = context.pages[0] if context.pages else await context.new_page()
         await page.goto("https://go.wintv.pe/")
         
@@ -41,4 +36,14 @@ async def main():
         print("Ahora puedes iniciar: python monitor.py")
 
 if __name__ == "__main__":
+    # Windows needs the Proactor loop for Playwright's browser subprocess.
+    # The policy API is deprecated in 3.14+, so silence that warning.
+    if sys.platform.startswith("win"):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            try:
+                asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+            except Exception:
+                pass
     asyncio.run(main())
