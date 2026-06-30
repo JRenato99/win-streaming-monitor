@@ -6,3 +6,8 @@ requests>=2.31.0
 numpy>=1.26.4
 soundfile>=0.12.1
 ffmpeg-python>=0.2.0
+# Web dashboard (server.py)
+Flask>=3.0.0
+# Bundled FFmpeg binary so audio/loudness analysis works without a system
+# FFmpeg install (zero-config fallback on Windows). See config._resolve_ffmpeg().
+imageio-ffmpeg>=0.4.9

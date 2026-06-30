@@ -1,9 +1,13 @@
 .env
 __pycache__/
 venv/
+.venv/
 playwright_data/
+edge_profile/
 *.log
 *.db
 *.png
 status.json
+monitor.pid
 .agents/
+.claude/
