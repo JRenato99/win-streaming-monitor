@@ -9,5 +9,6 @@ edge_profile/
 *.png
 status.json
 monitor.pid
+thumbnails/
 .agents/
 .claude/

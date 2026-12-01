@@ -10,8 +10,12 @@ SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SRC_DIR)
 BASE_DIR = PROJECT_ROOT  # kept as an alias; most of this module's paths are data, not code
 
-# Load environment variables
-load_dotenv(os.path.join(BASE_DIR, '.env'))
+# Load environment variables. override=True makes .env the source of truth:
+# monitor.py is spawned by the dashboard and inherits the dashboard's
+# environment, which holds the values .env had when the DASHBOARD started.
+# Without override, a setting saved from the UI afterwards (e.g.
+# PARALLEL_CHANNELS) would lose to that stale inherited copy.
+load_dotenv(os.path.join(BASE_DIR, '.env'), override=True)
 
 # --- Logging Configuration ---
 # Create a specific logger for the application
@@ -96,9 +100,43 @@ TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.getenv('TELEGRAM_CHAT_ID', '')
 
 # --- Thresholds ---
-MAX_BUFFER_MS = int(os.getenv('MAX_BUFFER_MS', 3000))
+# MAX_ZAPPING_MS used to be called MAX_BUFFER_MS; the name was misleading (it
+# measures channel-switch time, not mid-playback re-buffering). The old key is
+# read as a fallback so an existing .env keeps working without losing the
+# value the operator already configured.
+MAX_ZAPPING_MS = int(os.getenv('MAX_ZAPPING_MS', os.getenv('MAX_BUFFER_MS', 3000)))
 MIN_LOUDNESS_LUFS = float(os.getenv('MIN_LOUDNESS_LUFS', -30.0))
 BLACK_SCREEN_PERCENTAGE = float(os.getenv('BLACK_SCREEN_PERCENTAGE', 5.0))
+# A/V lip-sync drift, ITU-R BT.1359 (audio vs video PTS offset).
+AV_SYNC_WARNING_MS = float(os.getenv('AV_SYNC_WARNING_MS', 40.0))
+AV_SYNC_CRITICAL_MS = float(os.getenv('AV_SYNC_CRITICAL_MS', 100.0))
+
+# How many channels the monitor analyzes simultaneously (one Edge tab each).
+# Read once at monitor startup: changing it requires restarting the monitor.
+PARALLEL_CHANNELS = max(1, int(os.getenv('PARALLEL_CHANNELS', 4)))
+
+
+def refresh_thresholds():
+    """
+    Re-read .env and update the threshold globals in place, so a running
+    monitor (or the dashboard's alert evaluation) picks up config changes
+    saved from the UI without needing a process restart.
+
+    Callers must reference these as attributes (config.MAX_ZAPPING_MS), not
+    via 'from config import MAX_ZAPPING_MS', or they keep a stale snapshot.
+    """
+    global MAX_ZAPPING_MS, MIN_LOUDNESS_LUFS, BLACK_SCREEN_PERCENTAGE
+    global AV_SYNC_WARNING_MS, AV_SYNC_CRITICAL_MS
+    try:
+        load_dotenv(os.path.join(BASE_DIR, '.env'), override=True)
+        MAX_ZAPPING_MS = int(float(os.getenv('MAX_ZAPPING_MS', MAX_ZAPPING_MS)))
+        MIN_LOUDNESS_LUFS = float(os.getenv('MIN_LOUDNESS_LUFS', MIN_LOUDNESS_LUFS))
+        BLACK_SCREEN_PERCENTAGE = float(os.getenv('BLACK_SCREEN_PERCENTAGE', BLACK_SCREEN_PERCENTAGE))
+        AV_SYNC_WARNING_MS = float(os.getenv('AV_SYNC_WARNING_MS', AV_SYNC_WARNING_MS))
+        AV_SYNC_CRITICAL_MS = float(os.getenv('AV_SYNC_CRITICAL_MS', AV_SYNC_CRITICAL_MS))
+    except Exception:
+        # A malformed .env must never take the monitor down; keep last good values.
+        pass
 
 # --- File Paths ---
 CHANNELS_CSV = os.path.join(BASE_DIR, 'canales.csv')

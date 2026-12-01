@@ -11,3 +11,6 @@ Flask>=3.0.0
 # Bundled FFmpeg binary so audio/loudness analysis works without a system
 # FFmpeg install (zero-config fallback on Windows). See config._resolve_ffmpeg().
 imageio-ffmpeg>=0.4.9
+# PyAV: demuxes the HLS/DASH manifest to read audio/video PTS timestamps
+# for the lip-sync (A/V drift) probe. See metrics.probe_av_sync().
+av>=11.0.0

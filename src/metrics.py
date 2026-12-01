@@ -6,6 +6,7 @@ import requests
 import os
 import tempfile
 import ffmpeg
+import av
 from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, FFMPEG_BIN, logger
 
 def analyze_black_screen(image_paths):
@@ -124,3 +125,64 @@ def send_telegram_alert(channel_name, alert_message):
     except Exception as e:
         logger.error(f"Failed to send Telegram alert: {e}")
         return False
+
+
+def probe_av_sync(manifest_url, max_packets=300, timeout_sec=10):
+    """
+    One-shot lip-sync (audio/video PTS drift) probe against an HLS/DASH
+    manifest. Demux-only (no decode), so it works even on DRM-protected
+    streams where only the payload is encrypted, not the container timing.
+
+    Returns the median drift in ms (positive = audio ahead of video), or
+    None if the probe failed or yielded no usable data. Blocking (network +
+    CPU bound); callers on an asyncio loop should run this in an executor.
+    """
+    if not manifest_url:
+        return None
+
+    try:
+        container = av.open(manifest_url, timeout=timeout_sec)
+    except Exception as e:
+        logger.warning(f"probe_av_sync: no se pudo abrir el manifest: {e}")
+        return None
+
+    try:
+        audio_stream = next((s for s in container.streams if s.type == "audio"), None)
+        video_stream = next((s for s in container.streams if s.type == "video"), None)
+        if not audio_stream or not video_stream:
+            logger.warning("probe_av_sync: faltan pistas de audio o video en el manifest")
+            return None
+
+        a_tb = float(audio_stream.time_base)
+        v_tb = float(video_stream.time_base)
+
+        last_a = None
+        last_v = None
+        drifts = []
+        count = 0
+
+        for packet in container.demux(audio_stream, video_stream):
+            if packet.pts is None:
+                continue
+            t = packet.pts * (a_tb if packet.stream.type == "audio" else v_tb)
+            if packet.stream.type == "audio":
+                last_a = t
+            else:
+                last_v = t
+            if last_a is not None and last_v is not None:
+                drifts.append((last_a - last_v) * 1000.0)
+            count += 1
+            if count >= max_packets:
+                break
+
+        if not drifts:
+            return None
+
+        drifts.sort()
+        return drifts[len(drifts) // 2]  # median: robust against per-packet jitter
+
+    except Exception as e:
+        logger.warning(f"probe_av_sync: error leyendo el stream: {e}")
+        return None
+    finally:
+        container.close()

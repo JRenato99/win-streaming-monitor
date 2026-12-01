@@ -11,14 +11,28 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
                 channel TEXT,
-                buffer_ms REAL,
+                zapping_ms REAL,
                 black_screen_percentage REAL,
                 loudness_lufs REAL,
                 resolution_width INTEGER,
-                resolution_height INTEGER
+                resolution_height INTEGER,
+                av_drift_ms REAL
             )
         ''')
-        
+
+        # Migration: add av_drift_ms to pre-existing databases that lack it.
+        cursor.execute("PRAGMA table_info(metrics)")
+        cols = {row[1] for row in cursor.fetchall()}
+        if 'av_drift_ms' not in cols:
+            cursor.execute('ALTER TABLE metrics ADD COLUMN av_drift_ms REAL')
+
+        # Migration: buffer_ms -> zapping_ms. The old name measured channel-switch
+        # time but was called "buffer", which reads as mid-playback re-buffering
+        # (a different thing the project doesn't measure). Renamed to match what
+        # it actually is, keeping existing historical data.
+        if 'buffer_ms' in cols and 'zapping_ms' not in cols:
+            cursor.execute('ALTER TABLE metrics RENAME COLUMN buffer_ms TO zapping_ms')
+
         conn.commit()
         conn.close()
         logger.info("Database initialized successfully.")
@@ -32,16 +46,17 @@ def insert_metric(data):
         
         cursor.execute('''
             INSERT INTO metrics (
-                timestamp, channel, buffer_ms, black_screen_percentage, 
-                loudness_lufs, resolution_width, resolution_height
-            ) VALUES (datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?)
+                timestamp, channel, zapping_ms, black_screen_percentage,
+                loudness_lufs, resolution_width, resolution_height, av_drift_ms
+            ) VALUES (datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?, ?)
         ''', (
             data.get('channel'),
-            data.get('buffer_ms'),
+            data.get('zapping_ms'),
             data.get('black_screen_percentage'),
             data.get('loudness_lufs'),
             data.get('resolution_width'),
-            data.get('resolution_height')
+            data.get('resolution_height'),
+            data.get('av_drift_ms')
         ))
         
         conn.commit()

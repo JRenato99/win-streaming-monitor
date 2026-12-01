@@ -29,7 +29,7 @@ try:
     
     test_data = {
         'channel': 'Test Channel',
-        'buffer_ms': 1500.5,
+        'zapping_ms': 1500.5,
         'black_screen_percentage': 2.3,
         'loudness_lufs': -24.1,
         'resolution_width': 1280,
