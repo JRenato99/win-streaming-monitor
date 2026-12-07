@@ -11,6 +11,7 @@ from config import PROJECT_ROOT, DB_PATH
 # Thresholds are read as config.* attributes and refreshed from .env on each
 # evaluation, so saving from the Config tab applies immediately (no restart).
 import config
+import database  # noqa: F401  runs schema/data migrations before serving
 import logging
 
 # Disable Flask default logging

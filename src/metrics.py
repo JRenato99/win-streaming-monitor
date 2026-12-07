@@ -7,7 +7,7 @@ import os
 import tempfile
 import ffmpeg
 import av
-from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, FFMPEG_BIN, logger
+from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, FFMPEG_BIN, SILENCE_LUFS, logger
 
 def analyze_black_screen(image_paths):
     """
@@ -88,10 +88,13 @@ def analyze_loudness(media_path):
             data = np.column_stack((data, data))
             
         meter = pyln.Meter(rate) # create BS.1770 meter
-        loudness = meter.integrated_loudness(data)
-        
-        return loudness
-        
+        loudness = float(meter.integrated_loudness(data))
+        if np.isnan(loudness):
+            return None
+        # Digital silence measures as -inf, which is not valid JSON and breaks
+        # every dashboard endpoint that returns it. Floor it at BS.1770's gate.
+        return max(loudness, SILENCE_LUFS)
+
     except Exception as e:
         logger.error(f"Error analyzing loudness for {media_path}: {e}")
         return None

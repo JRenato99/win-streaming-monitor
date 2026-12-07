@@ -111,6 +111,9 @@ BLACK_SCREEN_PERCENTAGE = float(os.getenv('BLACK_SCREEN_PERCENTAGE', 5.0))
 AV_SYNC_WARNING_MS = float(os.getenv('AV_SYNC_WARNING_MS', 40.0))
 AV_SYNC_CRITICAL_MS = float(os.getenv('AV_SYNC_CRITICAL_MS', 100.0))
 
+# Lowest loudness ever stored; total silence (-inf) is recorded as this value.
+SILENCE_LUFS = -70.0
+
 # How many channels the monitor analyzes simultaneously (one Edge tab each).
 # Read once at monitor startup: changing it requires restarting the monitor.
 PARALLEL_CHANNELS = max(1, int(os.getenv('PARALLEL_CHANNELS', 4)))

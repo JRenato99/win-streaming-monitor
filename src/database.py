@@ -1,5 +1,5 @@
 import sqlite3
-from config import DB_PATH, logger
+from config import DB_PATH, SILENCE_LUFS, logger
 
 def init_db():
     try:
@@ -32,6 +32,10 @@ def init_db():
         # it actually is, keeping existing historical data.
         if 'buffer_ms' in cols and 'zapping_ms' not in cols:
             cursor.execute('ALTER TABLE metrics RENAME COLUMN buffer_ms TO zapping_ms')
+
+        # Migration: silence used to be stored as -inf (invalid JSON).
+        cursor.execute('UPDATE metrics SET loudness_lufs = ? WHERE loudness_lufs < ?',
+                       (SILENCE_LUFS, SILENCE_LUFS))
 
         conn.commit()
         conn.close()
